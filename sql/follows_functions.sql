@@ -3,7 +3,7 @@ CREATE OR REPLACE FUNCTION follow_user(p_follower_id uuid, p_following_id uuid)
 RETURNS void
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public, pg_temp
+SET search_path = public, extensions, pg_temp
 AS $$
 BEGIN
   INSERT INTO follows (follower_id, following_id) VALUES (p_follower_id, p_following_id)
@@ -16,7 +16,7 @@ CREATE OR REPLACE FUNCTION unfollow_user(p_follower_id uuid, p_following_id uuid
 RETURNS void
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public, pg_temp
+SET search_path = public, extensions, pg_temp
 AS $$
 BEGIN
   DELETE FROM follows WHERE follower_id = p_follower_id AND following_id = p_following_id;
@@ -34,7 +34,7 @@ RETURNS TABLE (
 )
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public, pg_temp
+SET search_path = public, extensions, pg_temp
 AS $$
 BEGIN
   RETURN QUERY

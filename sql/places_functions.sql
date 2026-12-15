@@ -14,7 +14,7 @@ RETURNS TABLE (
 )
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public, pg_temp
+SET search_path = public, extensions, pg_temp
 AS $$
 BEGIN
   RETURN QUERY
@@ -54,7 +54,7 @@ CREATE OR REPLACE FUNCTION create_place(
 RETURNS uuid
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public, pg_temp
+SET search_path = public, extensions, pg_temp
 AS $$
 DECLARE
   v_id uuid;
@@ -92,7 +92,7 @@ RETURNS TABLE (
 )
 LANGUAGE sql
 SECURITY DEFINER
-SET search_path = public, pg_temp
+SET search_path = public, extensions, pg_temp
 AS $$
   SELECT
     pl.id,
@@ -112,7 +112,7 @@ CREATE OR REPLACE FUNCTION find_place_by_venue_id(p_venue_id text)
 RETURNS uuid
 LANGUAGE sql
 SECURITY DEFINER
-SET search_path = public, pg_temp
+SET search_path = public, extensions, pg_temp
 AS $$
   SELECT id FROM places WHERE venue_id = p_venue_id LIMIT 1;
 $$;
@@ -122,7 +122,7 @@ CREATE OR REPLACE FUNCTION refresh_place_cover(p_place_id uuid)
 RETURNS void
 LANGUAGE sql
 SECURITY DEFINER
-SET search_path = public, pg_temp
+SET search_path = public, extensions, pg_temp
 AS $$
   UPDATE places SET cover_post_id = (
     SELECT id FROM auras
@@ -162,7 +162,7 @@ RETURNS TABLE (
 )
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public, pg_temp
+SET search_path = public, extensions, pg_temp
 AS $$
 BEGIN
   RETURN QUERY

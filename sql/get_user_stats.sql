@@ -9,7 +9,7 @@ RETURNS TABLE (
 )
 LANGUAGE sql
 SECURITY DEFINER
-SET search_path = public, pg_temp
+SET search_path = public, extensions, pg_temp
 AS $$
   SELECT
     (SELECT COUNT(*)::int FROM user_cities WHERE user_id = p_user_id) AS city_count,

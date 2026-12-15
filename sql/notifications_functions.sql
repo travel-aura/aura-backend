@@ -15,7 +15,7 @@ RETURNS TABLE (
 )
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public, pg_temp
+SET search_path = public, extensions, pg_temp
 AS $$
 BEGIN
   RETURN QUERY
@@ -48,7 +48,7 @@ CREATE OR REPLACE FUNCTION mark_notifications_read(p_user_id uuid)
 RETURNS void
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public, pg_temp
+SET search_path = public, extensions, pg_temp
 AS $$
 BEGIN
   UPDATE notifications SET read = true
@@ -67,7 +67,7 @@ CREATE OR REPLACE FUNCTION create_notification(
 RETURNS void
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public, pg_temp
+SET search_path = public, extensions, pg_temp
 AS $$
 BEGIN
   IF p_recipient_id = p_actor_id THEN RETURN; END IF;

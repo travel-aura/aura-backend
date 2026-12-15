@@ -28,7 +28,7 @@ CREATE OR REPLACE FUNCTION insert_aura(
 RETURNS uuid
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public, pg_temp
+SET search_path = public, extensions, pg_temp
 AS $$
 DECLARE
   v_id uuid;

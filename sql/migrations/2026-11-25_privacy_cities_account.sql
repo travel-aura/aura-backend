@@ -20,7 +20,7 @@ CREATE OR REPLACE FUNCTION create_place(
 RETURNS uuid
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public, pg_temp
+SET search_path = public, extensions, pg_temp
 AS $$
 DECLARE
   v_id uuid;
@@ -58,7 +58,7 @@ RETURNS TABLE (
 )
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public, pg_temp
+SET search_path = public, extensions, pg_temp
 AS $$
 BEGIN
   RETURN QUERY
@@ -99,7 +99,7 @@ RETURNS TABLE (
 )
 LANGUAGE sql
 SECURITY DEFINER
-SET search_path = public, pg_temp
+SET search_path = public, extensions, pg_temp
 AS $$
   SELECT
     pl.id, pl.name, pl.latitude, pl.longitude, pl.venue_id, pl.cover_post_id,
@@ -131,7 +131,7 @@ RETURNS TABLE (
 )
 LANGUAGE sql
 SECURITY DEFINER
-SET search_path = public, pg_temp
+SET search_path = public, extensions, pg_temp
 AS $$
   WITH user_cities_now AS (
     SELECT city_name, COALESCE(country_code, '') AS country_code, COUNT(*)::int AS post_count
@@ -171,7 +171,7 @@ CREATE OR REPLACE FUNCTION get_auras_for_city_backfill()
 RETURNS TABLE (id uuid, user_id uuid, city_name text, country_code text, lat float, lng float)
 LANGUAGE sql
 SECURITY DEFINER
-SET search_path = public, pg_temp
+SET search_path = public, extensions, pg_temp
 AS $$
   SELECT a.id, a.user_id, a.city_name, a.country_code,
          ST_Y(a.location::geometry)::float, ST_X(a.location::geometry)::float
@@ -204,7 +204,7 @@ CREATE OR REPLACE FUNCTION delete_user_data(p_user_id uuid)
 RETURNS void
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public, pg_temp
+SET search_path = public, extensions, pg_temp
 AS $$
 DECLARE
   v_place_ids uuid[];

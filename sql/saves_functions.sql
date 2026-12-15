@@ -3,7 +3,7 @@ CREATE OR REPLACE FUNCTION save_aura(p_user_id uuid, p_aura_id uuid)
 RETURNS void
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public, pg_temp
+SET search_path = public, extensions, pg_temp
 AS $$
 BEGIN
   INSERT INTO saves (user_id, aura_id) VALUES (p_user_id, p_aura_id)
@@ -16,7 +16,7 @@ CREATE OR REPLACE FUNCTION unsave_aura(p_user_id uuid, p_aura_id uuid)
 RETURNS void
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public, pg_temp
+SET search_path = public, extensions, pg_temp
 AS $$
 BEGIN
   DELETE FROM saves WHERE user_id = p_user_id AND aura_id = p_aura_id;
@@ -50,7 +50,7 @@ RETURNS TABLE (
 )
 LANGUAGE plpgsql
 SECURITY DEFINER
-SET search_path = public, pg_temp
+SET search_path = public, extensions, pg_temp
 AS $$
 BEGIN
   RETURN QUERY
