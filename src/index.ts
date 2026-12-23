@@ -4,6 +4,9 @@ import dotenv from 'dotenv'
 import { supabase, createAuthClient } from './lib/supabase'
 import { authenticateSupabase } from './middleware/auth'
 import { decideVerified, roundToArea } from './lib/verification'
+import { getHiddenAuraIds, isAdmin, loadVisibility, optionalViewerId, coverAuthors } from './lib/moderation'
+import { canSeePost, isBlocked, visibleNotifications, visiblePlaces, visiblePosts, visibleUsers, withoutEmail, withoutEmails } from './lib/moderationRules'
+import { registerModerationRoutes } from './routes/moderation'
 import { upload, detectImageType, uploadErrorHandler, validatePostText, MAX_POST_IMAGES, authLimiter, uploadLimiter, apiLimiter } from './lib/limits'
 
 dotenv.config()
@@ -54,6 +57,17 @@ app.use(express.json({ limit: '100kb' }))
 app.use('/auth', authLimiter)
 app.use('/api', apiLimiter)
 
+
+app.get('/health', async (_req, res) => {
+  try {
+    const { error } = await supabase.from('auras').select('id').limit(1)
+    if (error) throw error
+    return res.json({ ok: true })
+  } catch (err) {
+    console.error('Health check failed:', err)
+    return res.status(503).json({ ok: false })
+  }
+})
 
 app.get('/', (_req, res) => {
   res.json({ message: 'Aura Backend Running' })
@@ -210,7 +224,7 @@ app.get('/me', authenticateSupabase, async (req: any, res) => {
       return res.status(404).json({ error: 'Profile not found' })
     }
 
-    return res.json({ ok: true, user: data[0] })
+    return res.json({ ok: true, user: { ...data[0], is_admin: await isAdmin(userId) } })
   } catch (err: any) {
     console.error('/me error:', err)
     return serverError(res, err)
@@ -473,10 +487,14 @@ app.get('/api/places/feed', async (req: any, res) => {
       return serverError(res, error)
     }
 
+    const rows = data || []
+    const v = await loadVisibility(followerId ?? await optionalViewerId(req))
+    const authors = v.blocked.size ? await coverAuthors(rows.map((r: any) => r.cover_post_id)) : new Map<string, string>()
     return res.json({
       ok: true,
-      places: data || [],
-      pagination: { limit, offset, count: data?.length || 0 }
+      places: visiblePlaces(v, rows, authors),
+      // count is the unfiltered page size, so the app keeps paging correctly
+      pagination: { limit, offset, count: rows.length }
     })
   } catch (err: any) {
     return serverError(res, err)
@@ -532,7 +550,7 @@ app.get('/api/places/:id', async (req: any, res) => {
     return res.json({
       ok: true,
       place: placeResult.data[0],
-      posts: postsResult.data || []
+      posts: visiblePosts(await loadVisibility(viewerId), withoutEmails(postsResult.data || []))
     })
   } catch (err: any) {
     return serverError(res, err)
@@ -554,7 +572,8 @@ app.get('/api/auras/me', authenticateSupabase, async (req: any, res) => {
       return serverError(res, error)
     }
 
-    return res.json({ ok: true, auras: data || [] })
+    const hidden = await getHiddenAuraIds()
+    return res.json({ ok: true, auras: (data || []).map((a: any) => ({ ...a, is_hidden: hidden.has(a.id) })) })
   } catch (err: any) {
     console.error('Fetch auras error:', err)
     return serverError(res, err)
@@ -661,7 +680,7 @@ app.get('/api/auras/feed', async (req: any, res) => {
 
     return res.json({
       ok: true,
-      auras: data || [],
+      auras: visiblePosts(await loadVisibility(viewerId), withoutEmails(data || [])),
       pagination: { limit, offset, count: data?.length || 0 }
     })
   } catch (err: any) {
@@ -678,7 +697,7 @@ app.get('/api/follows/followers', authenticateSupabase, async (req: any, res) =>
       p_current_user_id: req.user.id
     })
     if (error) return serverError(res, error)
-    return res.json({ users: data || [] })
+    return res.json({ users: withoutEmails(visibleUsers(await loadVisibility(req.user.id), data || [])) })
   } catch (err: any) {
     return serverError(res, err)
   }
@@ -690,7 +709,7 @@ app.get('/api/follows/following', authenticateSupabase, async (req: any, res) =>
       p_user_id: req.user.id
     })
     if (error) return serverError(res, error)
-    return res.json({ users: data || [] })
+    return res.json({ users: withoutEmails(visibleUsers(await loadVisibility(req.user.id), data || [])) })
   } catch (err: any) {
     return serverError(res, err)
   }
@@ -718,7 +737,7 @@ app.get('/api/users/search', authenticateSupabase, async (req: any, res) => {
       p_current_user_id: req.user.id
     })
     if (error) return serverError(res, error)
-    return res.json({ users: data || [] })
+    return res.json({ users: withoutEmails(visibleUsers(await loadVisibility(req.user.id), data || [])) })
   } catch (err: any) {
     return serverError(res, err)
   }
@@ -728,6 +747,7 @@ app.post('/api/follows', authenticateSupabase, async (req: any, res) => {
   try {
     const { user_id } = req.body
     if (!user_id) return res.status(400).json({ error: 'user_id required' })
+    if (isBlocked(await loadVisibility(req.user.id), user_id)) return res.status(404).json({ error: 'User not found' })
     const { error } = await supabase.rpc('follow_user', {
       p_follower_id: req.user.id,
       p_following_id: user_id
@@ -765,7 +785,7 @@ app.get('/api/notifications', authenticateSupabase, async (req: any, res) => {
       p_user_id: req.user.id
     })
     if (error) return serverError(res, error)
-    return res.json({ ok: true, notifications: data || [] })
+    return res.json({ ok: true, notifications: visibleNotifications(await loadVisibility(req.user.id), data || []) })
   } catch (err: any) {
     return serverError(res, err)
   }
@@ -788,6 +808,8 @@ app.get('/api/users/:id', authenticateSupabase, async (req: any, res) => {
   try {
     const profileUserId = req.params.id
     const viewerId = req.user.id
+    const v = await loadVisibility(viewerId)
+    if (isBlocked(v, profileUserId)) return res.status(404).json({ error: 'User not found' })
 
     const [profileResult, postsResult, statsResult] = await Promise.all([
       supabase.rpc('get_user_public_profile', {
@@ -816,10 +838,10 @@ app.get('/api/users/:id', authenticateSupabase, async (req: any, res) => {
       city_list:      (statsRow?.city_list ?? []) as { city: string; country_code: string | null; post_count: number }[],
     }
 
-    const userPosts = postsResult.data || []
+    const userPosts = visiblePosts(v, postsResult.data || [])
     return res.json({
       ok: true,
-      profile: profileResult.data[0],
+      profile: withoutEmail(profileResult.data[0]),
       posts: userPosts,
       auras: userPosts,
       stats
@@ -834,7 +856,7 @@ app.get('/api/saves', authenticateSupabase, async (req: any, res) => {
   try {
     const { data, error } = await supabase.rpc('get_saved_auras', { p_user_id: req.user.id })
     if (error) return serverError(res, error)
-    return res.json({ ok: true, auras: data || [] })
+    return res.json({ ok: true, auras: visiblePosts(await loadVisibility(req.user.id), withoutEmails(data || [])) })
   } catch (err: any) {
     return serverError(res, err)
   }
@@ -861,6 +883,8 @@ app.post('/api/saves', authenticateSupabase, async (req: any, res) => {
   try {
     const { aura_id } = req.body
     if (!aura_id) return res.status(400).json({ error: 'aura_id required' })
+    const { data: target } = await supabase.from('auras').select('id, user_id').eq('id', aura_id).maybeSingle()
+    if (!target || !canSeePost(await loadVisibility(req.user.id), target)) return res.status(404).json({ error: 'Post not found' })
     const { error } = await supabase.rpc('save_aura', { p_user_id: req.user.id, p_aura_id: aura_id })
     if (error) return serverError(res, error)
     // Notify post owner
@@ -893,7 +917,8 @@ app.post('/api/saves/bulk', authenticateSupabase, async (req: any, res) => {
     // Only posts that exist
     const { data: auras, error: findError } = await supabase.from('auras').select('id, user_id').in('id', ids)
     if (findError) return serverError(res, findError)
-    const found = auras || []
+    const visibility = await loadVisibility(req.user.id)
+    const found = (auras || []).filter((a: any) => canSeePost(visibility, a))
 
     const results = await Promise.all(
       found.map((a: any) => supabase.rpc('save_aura', { p_user_id: req.user.id, p_aura_id: a.id }))
@@ -938,6 +963,8 @@ app.post('/api/likes', authenticateSupabase, async (req: any, res) => {
     const { aura_id } = req.body
     if (!aura_id) return res.status(400).json({ error: 'aura_id required' })
 
+    const { data: target } = await supabase.from('auras').select('id, user_id').eq('id', aura_id).maybeSingle()
+    if (!target || !canSeePost(await loadVisibility(req.user.id), target)) return res.status(404).json({ error: 'Post not found' })
     const { error } = await supabase.rpc('like_aura', { p_user_id: req.user.id, p_aura_id: aura_id })
     if (error) return serverError(res, error)
 
@@ -982,7 +1009,7 @@ app.get('/api/auras/:id/perspectives', async (req: any, res) => {
       p_parent_id: req.params.id
     })
     if (error) return serverError(res, error)
-    return res.json({ ok: true, perspectives: data || [] })
+    return res.json({ ok: true, perspectives: visiblePosts(await loadVisibility(await optionalViewerId(req)), withoutEmails(data || [])) })
   } catch (err: any) {
     return serverError(res, err)
   }
@@ -1021,6 +1048,8 @@ app.get('/api/auras/:id', async (req: any, res) => {
     }
 
     const d = data[0]
+    const v = await loadVisibility(viewerId)
+    if (!canSeePost(v, { id: d.id, user_id: d.user_id })) return res.status(404).json({ error: 'Aura not found' })
     return res.json({
       ok: true,
       aura: {
@@ -1038,7 +1067,7 @@ app.get('/api/auras/:id', async (req: any, res) => {
         lng: d.lng,
         parent_id: d.parent_id,
         perspective_count: d.perspective_count,
-        perspectives: d.perspectives,
+        perspectives: Array.isArray(d.perspectives) ? visiblePosts(v, withoutEmails(d.perspectives)) : d.perspectives,
         is_saved: d.is_saved,
         like_count: d.like_count,
         is_liked: d.is_liked,
@@ -1049,10 +1078,10 @@ app.get('/api/auras/:id', async (req: any, res) => {
         gps_timestamp: d.gps_timestamp ?? null,
         place_name: d.place_name ?? null,
         place_id: d.place_id ?? null,
+        is_hidden: v.hidden.has(d.id),
         user: {
           id: d.user_id,
           name: d.user_name,
-          email: d.user_email,
           avatar_url: d.user_avatar_url
         }
       }
@@ -1356,6 +1385,8 @@ app.delete('/api/account', authenticateSupabase, async (req: any, res) => {
     return serverError(res, err)
   }
 })
+
+registerModerationRoutes(app, serverError)
 
 app.use(uploadErrorHandler)
 

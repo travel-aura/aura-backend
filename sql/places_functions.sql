@@ -126,7 +126,7 @@ SET search_path = public, extensions, pg_temp
 AS $$
   UPDATE places SET cover_post_id = (
     SELECT id FROM auras
-    WHERE place_id = p_place_id
+    WHERE place_id = p_place_id AND hidden_at IS NULL
     ORDER BY created_at ASC
     LIMIT 1
   )
