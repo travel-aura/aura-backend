@@ -78,6 +78,8 @@ app.get('/', (_req, res) => {
 app.post('/auth/register', async (req, res) => {
   try {
     const { email, password } = req.body
+    // The display name from the sign-up form (same 10-character limit as Edit profile)
+    const name = typeof req.body?.name === 'string' ? req.body.name.trim().slice(0, 10) : ''
 
     if (!email || !password) {
       return res.status(400).json({ error: 'Email and password required' })
@@ -94,6 +96,17 @@ app.post('/auth/register', async (req, res) => {
 
     if (error) {
       return res.status(400).json({ error: error.message })
+    }
+
+    // Save the name they typed; otherwise other people would see the start of their email address
+    if (name && data.user?.id) {
+      const { error: nameError } = await supabase.rpc('update_user_profile', {
+        p_user_id: data.user.id,
+        p_name: name,
+        p_bio: null,
+        p_avatar_url: null
+      })
+      if (nameError) console.error('Saving sign-up name failed:', nameError)
     }
 
     return res.json({
